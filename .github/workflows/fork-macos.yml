@@ -24,31 +24,55 @@ jobs:
     runs-on: macos-26
     # A hard limit, as in fork-ci.yml: only a maintainer may raise it.
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: cli
+            packages: -p exo -p exo-scheduler-runner
+          - part: libraries
+            # `exo` turns on `smolvm` in these crates. Without it, their tests for it would be left out.
+            packages: >-
+              --workspace --exclude exo --exclude exo-scheduler-runner
+              --features exoharness/smolvm,executor/smolvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
         uses: ./.github/actions/skip-if-passed
         with:
           files: . :!website :!docs
+          part: ${{ matrix.part }}
       - if: steps.before.outputs.passed != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           package-manager-cache: false
       - if: steps.before.outputs.passed != 'true'
-        run: npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile
-      - if: steps.before.outputs.passed != 'true'
         id: rust
         uses: ./.github/actions/rust
         with:
-          cache: tests
+          cache: tests-${{ matrix.part }}
           needs: nextest
       - if: steps.before.outputs.passed != 'true'
-        run: cargo nextest run --workspace --all-targets --no-fail-fast
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        # Some tests start the TypeScript harnesses.
+        run: >-
+          .github/ci/side-by-side.sh
+          "cargo nextest run $PACKAGES --all-targets --no-run"
+          "npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile"
+      - if: steps.before.outputs.passed != 'true' && matrix.part == 'libraries'
+        run: cargo nextest run -p exoharness --features firecracker --lib --locked --no-run
+      # Before the tests, so that an attempt that fails or runs out of time still speeds up the next one.
+      - if: steps.before.outputs.passed != 'true' && steps.rust.outputs.save-key != ''
+        uses: ./.github/actions/save-rust
+        with:
+          key: ${{ steps.rust.outputs.save-key }}
       - if: steps.before.outputs.passed != 'true'
+        run: cargo nextest run ${{ matrix.packages }} --all-targets --no-fail-fast
+      - if: steps.before.outputs.passed != 'true' && matrix.part == 'libraries'
         run: cargo nextest run -p exoharness --features firecracker --lib --locked --no-fail-fast
       - if: steps.before.outputs.passed != 'true'
         uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
-          rust-key: ${{ steps.rust.outputs.save-key }}
