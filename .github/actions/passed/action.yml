@@ -1,0 +1,23 @@
+name: Passed
+description: >-
+  Last step of a job. Records that it passed with these files, and keeps what Rust compiled.
+inputs:
+  key:
+    description: The `key` of `skip-if-passed`
+    required: true
+  rust-key:
+    description: The `save-key` of `./.github/actions/rust`. Empty saves nothing.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - if: inputs.rust-key != ''
+      uses: ./.github/actions/save-rust
+      with:
+        key: ${{ inputs.rust-key }}
+    - shell: bash
+      run: mkdir -p ~/.passed && echo "run $GITHUB_RUN_ID ($GITHUB_REF, $GITHUB_SHA)" > ~/.passed/run
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.passed
+        key: ${{ inputs.key }}

@@ -7,7 +7,7 @@ inputs:
     description: Names the build. Jobs that compile with other commands need other names.
     required: true
   needs:
-    description: What `.avrea/rust.sh` installs besides Rust, such as `dbus nextest`
+    description: What `.github/ci/rust.sh` installs besides Rust, such as `dbus nextest`
     default: ""
 outputs:
   save-key:
@@ -19,7 +19,7 @@ runs:
   using: composite
   steps:
     - id: build
-      uses: avrea-com/cache/restore@d4db4f4d36c12c3aae0b682b715927e181b44226 # v1
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cargo/registry
@@ -27,10 +27,10 @@ runs:
           ~/.rustup/toolchains/${{ env.RUSTUP_TOOLCHAIN }}-*
           exoharness/cloudflare/.local/tools
           target
-        key: rust-v1-${{ runner.os }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+        key: rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
         restore-keys: |
-          rust-v1-${{ runner.os }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-
+          rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-
     - shell: bash
       env:
         NEEDS: ${{ inputs.needs }}
-      run: .avrea/rust.sh prepare $NEEDS
+      run: .github/ci/rust.sh prepare $NEEDS

@@ -7,20 +7,29 @@ built_from=target/built-from
 
 has() { command -v "$1" > /dev/null; }
 
-install_dbus() {
-  dpkg -s libdbus-1-dev > /dev/null 2>&1 && return
-  local install=(sudo apt-get install -y -qq --no-install-recommends libdbus-1-dev)
-  "${install[@]}" > /dev/null || { sudo apt-get update -qq; "${install[@]}"; }
+install_package() {
+  dpkg -s "$1" > /dev/null 2>&1 && return
+  # A stalled mirror is given up after 10 seconds and tried again. Only Ubuntu's own list is updated,
+  # because the other lists on the machine take minutes on a bad day.
+  local apt=(sudo apt-get -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10)
+  local install=("${apt[@]}" install -y --no-install-recommends "$1")
+  "${install[@]}" > /dev/null 2>&1 && return
+  "${apt[@]}" -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update
+  "${install[@]}" > /dev/null
 }
 
 install_nextest() {
   local version=0.9.155 target sha256 archive
-  case "$(uname -s)" in
-    Linux)
+  case "$(uname -s)-$(uname -m)" in
+    Linux-aarch64)
+      target=aarch64-unknown-linux-gnu
+      sha256=5465383920850ab756b0f60e7fabac597413be404d0dc06eb1019553d8f579e5
+      ;;
+    Linux-x86_64)
       target=x86_64-unknown-linux-gnu
       sha256=57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3
       ;;
-    Darwin)
+    Darwin-*)
       target=universal-apple-darwin
       sha256=af610191a52cf5a939385b49f5bdb2eea2800235a19ec71ea2a0e4e34fe0fec2
       ;;
@@ -52,7 +61,12 @@ case "$1" in
       rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
     for need in "$@"; do
       case "$need" in
-        dbus) install_dbus ;;
+        dbus) install_package libdbus-1-dev ;;
+        # On ARM, Rust links with a linker that is much slower. Programs for x86 get a fast one already.
+        mold)
+          install_package mold
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Clink-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
+          ;;
         nextest) has cargo-nextest || install_nextest ;;
         wasm) rustup target add wasm32-unknown-unknown ;;
         *) echo "rust.sh: unknown need: $need" >&2; exit 2 ;;
@@ -64,7 +78,7 @@ case "$1" in
     git ls-files --stage > "$built_from"
     ;;
   *)
-    echo "usage: $0 prepare [dbus|nextest|wasm]... | before-save" >&2
+    echo "usage: $0 prepare [dbus|mold|nextest|wasm]... | before-save" >&2
     exit 2
     ;;
 esac

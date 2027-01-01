@@ -1,4 +1,5 @@
-# The Rust tests of ci.yml, on macOS. Only on main and by hand, because macOS is the most expensive machine.
+# The Rust tests of fork-ci.yml, on macOS. Only on main and by hand, because GitHub gives the organization
+# only 5 macOS machines at once.
 name: macos
 
 on:
@@ -20,15 +21,15 @@ env:
 
 jobs:
   rust-tests-mac:
-    runs-on: avrea-macos-27-8-vcpu
-    # A hard limit, as in ci.yml: only a maintainer may raise it.
+    runs-on: macos-26
+    # A hard limit, as in fork-ci.yml: only a maintainer may raise it.
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
-        uses: ./.avrea/actions/skip-if-passed
+        uses: ./.github/actions/skip-if-passed
         with:
-          files: . :!website :!docs :!.github
+          files: . :!website :!docs
       - if: steps.before.outputs.passed != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -38,7 +39,7 @@ jobs:
         run: npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile
       - if: steps.before.outputs.passed != 'true'
         id: rust
-        uses: ./.avrea/actions/rust
+        uses: ./.github/actions/rust
         with:
           cache: tests
           needs: nextest
@@ -47,7 +48,7 @@ jobs:
       - if: steps.before.outputs.passed != 'true'
         run: cargo nextest run -p exoharness --features firecracker --lib --locked --no-fail-fast
       - if: steps.before.outputs.passed != 'true'
-        uses: ./.avrea/actions/passed
+        uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
           rust-key: ${{ steps.rust.outputs.save-key }}

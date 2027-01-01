@@ -1,12 +1,12 @@
-# The checks of a pull request. They run on Avrea CI (https://docs.avrea.com/avrea-ci/), which reads
-# GitHub's workflow syntax. `.github/workflows/ci.yml` comes from exoharness/exo and doesn't run in
-# this fork. When an update from there changes a check, change it here too.
+# The checks of a pull request. The job `ci` at the end is the one required check. `ci.yml` comes from
+# exoharness/exo and is turned off in this fork's Actions settings. When an update from there changes a
+# check, change it here too.
 #
 # Every job first asks whether it already passed with the same files (`skip-if-passed`), in this pull
 # request or on main. Then it stops there, so a change pays only for what it touches. A job that
 # starts to read other files needs them in its `files`, or it will skip when it shouldn't.
 #
-# The Rust jobs continue from the last build on main (`.avrea/actions/rust`).
+# The Rust jobs continue from the last build on main (`.github/actions/rust`).
 #
 # The time limits are hard limits, about three times what a job takes without any cache. Make a job faster
 # instead of raising its limit; only a maintainer may.
@@ -33,12 +33,12 @@ env:
 jobs:
   # Formatting, lint, types and tests of TypeScript, and the formatting of all documents.
   validate:
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
-        uses: ./.avrea/actions/skip-if-passed
+        uses: ./.github/actions/skip-if-passed
         with:
           files: . :!*.rs :!Cargo.lock
       - if: steps.before.outputs.passed != 'true'
@@ -49,24 +49,24 @@ jobs:
       - if: steps.before.outputs.passed != 'true'
         run: npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile
       - if: steps.before.outputs.passed != 'true'
-        run: .avrea/side-by-side.sh "pnpm format:check" "pnpm lint" "pnpm typecheck" "pnpm test"
+        run: .github/ci/side-by-side.sh "pnpm format:check" "pnpm lint" "pnpm typecheck" "pnpm test"
       - if: steps.before.outputs.passed != 'true'
-        uses: ./.avrea/actions/passed
+        uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
 
   rust-lint:
-    runs-on: avrea-ubuntu-24.04-4-vcpu
+    runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
-        uses: ./.avrea/actions/skip-if-passed
+        uses: ./.github/actions/skip-if-passed
         with:
           files: crates examples Cargo.toml Cargo.lock clippy.toml
       - if: steps.before.outputs.passed != 'true'
         id: rust
-        uses: ./.avrea/actions/rust
+        uses: ./.github/actions/rust
         with:
           cache: lint
           needs: dbus
@@ -75,66 +75,89 @@ jobs:
       - if: steps.before.outputs.passed != 'true'
         run: cargo clippy --workspace --all-targets -- -D warnings
       - if: steps.before.outputs.passed != 'true'
-        uses: ./.avrea/actions/passed
+        uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
           rust-key: ${{ steps.rust.outputs.save-key }}
 
   # nextest runs every test in a process of its own. In one shared process, tests that write a
-  # program and start it can fail with "Text file busy".
+  # program and start it can fail with "Text file busy". The free ARM machines compile Rust faster than
+  # the x86 ones.
+  #
+  # Two machines share the work, because one can't compile every test within the limit when nothing is saved.
   rust-tests:
-    runs-on: avrea-ubuntu-24.04-16-vcpu
+    name: rust-tests (${{ matrix.part }})
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: cli
+            packages: -p exo -p exo-scheduler-runner
+          - part: libraries
+            # `exo` turns on `smolvm` in these crates. Without it, their tests for it would be left out.
+            packages: >-
+              --workspace --exclude exo --exclude exo-scheduler-runner
+              --features exoharness/smolvm,executor/smolvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
-        uses: ./.avrea/actions/skip-if-passed
+        uses: ./.github/actions/skip-if-passed
         with:
-          files: . :!website :!docs :!.github
+          files: . :!website :!docs
+          part: -${{ matrix.part }}
       - if: steps.before.outputs.passed != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           package-manager-cache: false
-      # Some tests start the TypeScript harnesses.
-      - if: steps.before.outputs.passed != 'true'
-        run: npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile
       - if: steps.before.outputs.passed != 'true'
         id: rust
-        uses: ./.avrea/actions/rust
+        uses: ./.github/actions/rust
         with:
-          cache: tests
-          needs: dbus nextest
+          cache: tests-${{ matrix.part }}
+          needs: dbus mold nextest
       - if: steps.before.outputs.passed != 'true'
-        run: cargo nextest run --workspace --all-targets --no-run
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        # Some tests start the TypeScript harnesses.
+        run: >-
+          .github/ci/side-by-side.sh
+          "cargo nextest run $PACKAGES --all-targets --no-run"
+          "npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile"
+      # Before the tests, so that an attempt that fails or runs out of time still speeds up the next one.
+      - if: steps.before.outputs.passed != 'true' && steps.rust.outputs.save-key != ''
+        uses: ./.github/actions/save-rust
+        with:
+          key: ${{ steps.rust.outputs.save-key }}
       - if: steps.before.outputs.passed != 'true'
-        run: cargo nextest run --workspace --all-targets --no-fail-fast
+        run: cargo nextest run ${{ matrix.packages }} --all-targets --no-fail-fast
       - if: steps.before.outputs.passed != 'true'
-        uses: ./.avrea/actions/passed
+        uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
-          rust-key: ${{ steps.rust.outputs.save-key }}
 
   # Firecracker and sandbox egress are behind a feature that the workspace doesn't turn on.
   firecracker:
-    runs-on: avrea-ubuntu-24.04-4-vcpu
+    runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
-        uses: ./.avrea/actions/skip-if-passed
+        uses: ./.github/actions/skip-if-passed
         with:
           files: crates support Cargo.toml Cargo.lock .config
       - if: steps.before.outputs.passed != 'true'
         id: rust
-        uses: ./.avrea/actions/rust
+        uses: ./.github/actions/rust
         with:
           cache: firecracker
           needs: nextest
       - if: steps.before.outputs.passed != 'true'
         run: cargo nextest run -p exoharness --features firecracker --lib --locked --no-fail-fast
       - if: steps.before.outputs.passed != 'true'
-        uses: ./.avrea/actions/passed
+        uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
           rust-key: ${{ steps.rust.outputs.save-key }}
@@ -142,17 +165,17 @@ jobs:
   # Separate commands, because checking the workspace as a whole would turn on features that hide a
   # dependency on native processes, files or Tokio.
   portable-runtime:
-    runs-on: avrea-ubuntu-24.04-2-vcpu
+    runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
-        uses: ./.avrea/actions/skip-if-passed
+        uses: ./.github/actions/skip-if-passed
         with:
           files: crates Cargo.toml Cargo.lock
       - if: steps.before.outputs.passed != 'true'
         id: rust
-        uses: ./.avrea/actions/rust
+        uses: ./.github/actions/rust
         with:
           cache: portable
           needs: wasm
@@ -163,20 +186,20 @@ jobs:
       - if: steps.before.outputs.passed != 'true'
         run: cargo check --locked -p executor --no-default-features --target wasm32-unknown-unknown
       - if: steps.before.outputs.passed != 'true'
-        uses: ./.avrea/actions/passed
+        uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
           rust-key: ${{ steps.rust.outputs.save-key }}
 
   cloudflare-worker:
-    runs-on: avrea-ubuntu-24.04-4-vcpu
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       WASM_BINDGEN: 0.2.115
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
-        uses: ./.avrea/actions/skip-if-passed
+        uses: ./.github/actions/skip-if-passed
         with:
           files: >-
             crates exoharness/typescript exoharness/cloudflare Cargo.toml Cargo.lock package.json
@@ -190,7 +213,7 @@ jobs:
         run: npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile
       - if: steps.before.outputs.passed != 'true'
         id: rust
-        uses: ./.avrea/actions/rust
+        uses: ./.github/actions/rust
         with:
           cache: worker
           needs: wasm
@@ -205,17 +228,38 @@ jobs:
       - if: steps.before.outputs.passed != 'true'
         name: Build the Worker and its Rust contract tests
         run: >-
-          .avrea/side-by-side.sh
+          .github/ci/side-by-side.sh
           "pnpm --dir exoharness/cloudflare build"
           "cargo test --locked -p exoharness --features basic-backend --no-run"
       - if: steps.before.outputs.passed != 'true'
         name: Check its types and test it, including the Rust contracts
         run: >-
-          .avrea/side-by-side.sh
+          .github/ci/side-by-side.sh
           "pnpm --dir exoharness/cloudflare typecheck"
           "cd exoharness/cloudflare && node --test test/*.mjs"
       - if: steps.before.outputs.passed != 'true'
-        uses: ./.avrea/actions/passed
+        uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
           rust-key: ${{ steps.rust.outputs.save-key }}
+
+  # The one required check. A skipped job was not needed; anything else that did not pass fails it.
+  ci:
+    if: always()
+    needs:
+      [
+        validate,
+        rust-lint,
+        rust-tests,
+        firecracker,
+        portable-runtime,
+        cloudflare-worker,
+      ]
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case "$RESULTS" in *failure* | *cancelled*) exit 1 ;; esac

@@ -1,11 +1,15 @@
 name: Skip if passed
 description: >-
   Says whether this job already passed with the same files. Give every later step
-  `if: steps.before.outputs.passed != 'true'`, and end the job with `./.avrea/actions/passed`.
+  `if: steps.before.outputs.passed != 'true'`, and end the job with `./.github/actions/passed`.
 inputs:
   files:
-    description: The files the job reads, as Git pathspecs. `.avrea` is always included.
+    description: The files the job reads, as Git pathspecs. What decides how
+      the job runs is always included.
     required: true
+  part:
+    description: The part of the job, when a matrix splits it
+    default: ""
 outputs:
   passed:
     description: "'true' when the job passed before with the same files"
@@ -20,12 +24,13 @@ runs:
       shell: bash
       env:
         FILES: ${{ inputs.files }}
+        PART: ${{ inputs.part }}
       run: |
         set -f # The pathspecs are for Git, not for the shell.
-        hash=$(git ls-files --stage -- .avrea $FILES | git hash-object --stdin)
-        echo "key=passed-v1-$GITHUB_JOB-$RUNNER_OS-$hash" >> "$GITHUB_OUTPUT"
+        hash=$(git ls-files --stage -- .github/actions .github/ci .github/workflows/fork-ci.yml $FILES | git hash-object --stdin)
+        echo "key=passed-v1-$GITHUB_JOB$PART-$RUNNER_OS-$RUNNER_ARCH-$hash" >> "$GITHUB_OUTPUT"
     - id: earlier
-      uses: avrea-com/cache/restore@d4db4f4d36c12c3aae0b682b715927e181b44226 # v1
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.passed
         key: ${{ steps.files.outputs.key }}
