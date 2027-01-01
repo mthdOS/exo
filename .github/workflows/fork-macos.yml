@@ -1,5 +1,6 @@
 # The Rust tests of fork-ci.yml, on macOS. Only on main and by hand, because GitHub gives the organization
-# only 5 macOS machines at once.
+# only 5 macOS machines at once. The build isn't saved: the repository's 10 GB of cache have room only for
+# the builds of fork-ci.yml, which pull requests wait for.
 name: macos
 
 on:
@@ -24,31 +25,44 @@ jobs:
     runs-on: macos-26
     # A hard limit, as in fork-ci.yml: only a maintainer may raise it.
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: cli
+            packages: -p exo -p exo-scheduler-runner
+          - part: libraries
+            # `exo` turns on `smolvm` in these crates. Without it, their tests for it would be left out.
+            packages: >-
+              --workspace --exclude exo --exclude exo-scheduler-runner
+              --features exoharness/smolvm,executor/smolvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
         uses: ./.github/actions/skip-if-passed
         with:
           files: . :!website :!docs
+          part: ${{ matrix.part }}
       - if: steps.before.outputs.passed != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           package-manager-cache: false
       - if: steps.before.outputs.passed != 'true'
-        run: npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile
+        run: .github/ci/rust.sh prepare nextest
       - if: steps.before.outputs.passed != 'true'
-        id: rust
-        uses: ./.github/actions/rust
-        with:
-          cache: tests
-          needs: nextest
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        # Some tests start the TypeScript harnesses.
+        run: >-
+          .github/ci/side-by-side.sh
+          "cargo nextest run $PACKAGES --all-targets --no-run"
+          "npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile"
       - if: steps.before.outputs.passed != 'true'
-        run: cargo nextest run --workspace --all-targets --no-fail-fast
-      - if: steps.before.outputs.passed != 'true'
+        run: cargo nextest run ${{ matrix.packages }} --all-targets --no-fail-fast
+      - if: steps.before.outputs.passed != 'true' && matrix.part == 'libraries'
         run: cargo nextest run -p exoharness --features firecracker --lib --locked --no-fail-fast
       - if: steps.before.outputs.passed != 'true'
         uses: ./.github/actions/passed
         with:
           key: ${{ steps.before.outputs.key }}
-          rust-key: ${{ steps.rust.outputs.save-key }}
