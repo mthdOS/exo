@@ -58,6 +58,8 @@ struct Fixture {
     _temp: tempfile::TempDir,
     _oidc: MockServer,
     base: String,
+    /// Kept open, so that no other process takes the port while the server restarts.
+    listener: TcpListener,
     auth: Arc<AuthServer>,
     harness: Arc<BasicExoHarness>,
     runtime: Arc<crate::Runtime>,
@@ -286,13 +288,14 @@ impl Fixture {
         ));
         let service = crate::http_service::RuntimeHttpService::new(runtime.clone(), None)?
             .with_auth(auth.clone(), multiplayer);
-        let server = crate::http_service::server(listener, Arc::new(service))?;
+        let server = crate::http_service::server(listener.try_clone()?, Arc::new(service))?;
         let handle = server.handle();
         tokio::spawn(server);
         Ok(Self {
             _temp: temp,
             _oidc: oidc,
             base,
+            listener,
             auth,
             harness,
             runtime,
@@ -318,10 +321,9 @@ impl Fixture {
             )?,
             None,
         ));
-        let listener = TcpListener::bind(Url::parse(&self.base)?.socket_addrs(|| None)?[0])?;
         let service = crate::http_service::RuntimeHttpService::new(self.runtime.clone(), None)?
             .with_auth(self.auth.clone(), multiplayer);
-        let server = crate::http_service::server(listener, Arc::new(service))?;
+        let server = crate::http_service::server(self.listener.try_clone()?, Arc::new(service))?;
         self.server = server.handle();
         tokio::spawn(server);
         Ok(())
