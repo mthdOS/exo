@@ -83,15 +83,27 @@ jobs:
   # nextest runs every test in a process of its own. In one shared process, tests that write a
   # program and start it can fail with "Text file busy". The free ARM machines compile Rust faster than
   # the x86 ones.
+  #
+  # Two machines share the work, because one can't compile every test within the limit when nothing is saved.
   rust-tests:
+    name: rust-tests (${{ matrix.part }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: cli
+            packages: -p exo -p exo-scheduler-runner
+          - part: libraries
+            packages: --workspace --exclude exo --exclude exo-scheduler-runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: before
         uses: ./.github/actions/skip-if-passed
         with:
           files: . :!website :!docs
+          part: -${{ matrix.part }}
       - if: steps.before.outputs.passed != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -104,12 +116,12 @@ jobs:
         id: rust
         uses: ./.github/actions/rust
         with:
-          cache: tests
+          cache: tests-${{ matrix.part }}
           needs: dbus nextest
       - if: steps.before.outputs.passed != 'true'
-        run: cargo nextest run --workspace --all-targets --no-run
+        run: cargo nextest run ${{ matrix.packages }} --all-targets --no-run
       - if: steps.before.outputs.passed != 'true'
-        run: cargo nextest run --workspace --all-targets --no-fail-fast
+        run: cargo nextest run ${{ matrix.packages }} --all-targets --no-fail-fast
       - if: steps.before.outputs.passed != 'true'
         uses: ./.github/actions/passed
         with:

@@ -9,8 +9,13 @@ has() { command -v "$1" > /dev/null; }
 
 install_dbus() {
   dpkg -s libdbus-1-dev > /dev/null 2>&1 && return
-  local install=(sudo apt-get install -y -qq --no-install-recommends libdbus-1-dev)
-  "${install[@]}" > /dev/null || { sudo apt-get update -qq; "${install[@]}"; }
+  # A stalled mirror is given up after 10 seconds and tried again. Only Ubuntu's own list is updated,
+  # because the other lists on the machine take minutes on a bad day.
+  local apt=(sudo apt-get -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10)
+  local install=("${apt[@]}" install -y --no-install-recommends libdbus-1-dev)
+  "${install[@]}" > /dev/null 2>&1 && return
+  "${apt[@]}" -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update
+  "${install[@]}" > /dev/null
 }
 
 install_nextest() {
