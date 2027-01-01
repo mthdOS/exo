@@ -1,0 +1,58 @@
+# Runs the real command line with a stand-in for the model, inside each kind of virtual machine. Started by hand:
+# these tests download whole system images, and no pull request waits for them.
+name: sandbox
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: 1.95.0
+
+jobs:
+  sandbox:
+    name: ${{ matrix.backend }}
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [smolvm, firecracker]
+    runs-on: avrea-ubuntu-24.04-8-vcpu
+    # A hard limit, as in ci.yml: only a maintainer may raise it.
+    timeout-minutes: 15
+    env:
+      EXO_TEST_SANDBOX_BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check that virtual machines can run here
+        run: |
+          test -c /dev/kvm || { echo "This machine has no /dev/kvm." >&2; exit 1; }
+          sudo chmod a+rw /dev/kvm
+      - id: rust
+        uses: ./.avrea/actions/rust
+        with:
+          cache: sandbox
+          needs: dbus
+      - name: Install ${{ matrix.backend }}
+        timeout-minutes: 5
+        run: bash support/ci/setup-sandbox.sh "$EXO_TEST_SANDBOX_BACKEND"
+      - name: Run the sandbox integration test
+        run: .avrea/sandbox-test.sh integration_chat --package exo --test integration_chat
+      - if: matrix.backend == 'firecracker'
+        name: Run the memory growth test
+        run: .avrea/sandbox-test.sh firecracker_resources --package exoharness --test firecracker_resources
+      - if: matrix.backend == 'firecracker'
+        name: Run the resource recovery tests
+        env:
+          FIRECRACKER_IMAGE: docker.io/library/python:3.14-alpine
+        run: >-
+          .avrea/sandbox-test.sh exoharness --package exoharness --lib --
+          --exact --test-threads=1
+          sandbox_provider::firecracker::live_memory_tests::live_memory_capacity_changes_preserve_reattach_and_ram_restore
+          sandbox_provider::firecracker::filesystem::tests::filesystem_snapshot_restore_grows_workspace
+      - if: matrix.backend == 'firecracker'
+        name: Run the clock test
+        run: .avrea/sandbox-test.sh firecracker_clock --package exoharness --test firecracker_clock

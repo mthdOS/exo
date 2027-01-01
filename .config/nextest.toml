@@ -1,0 +1,4 @@
+# These tests take the longest, so they start first and don't hold up the end of a run.
+[[profile.default.overrides]]
+filter = 'binary(provider_workflow)'
+priority = 100
