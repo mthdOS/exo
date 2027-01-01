@@ -1,0 +1,21 @@
+name: Save Rust
+description: Keeps what Rust compiled, for `./.github/actions/rust` in a later run.
+inputs:
+  key:
+    description: The `save-key` of `./.github/actions/rust`
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: .github/ci/rust.sh before-save
+    # The same paths as in ./.github/actions/rust: they are part of the cache's identity.
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ~/.rustup/toolchains/${{ env.RUSTUP_TOOLCHAIN }}-*
+          exoharness/cloudflare/.local/tools
+          target
+        key: ${{ inputs.key }}
