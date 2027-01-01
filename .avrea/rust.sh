@@ -29,7 +29,9 @@ install_nextest() {
   curl -fsSL --retry 3 -o "$archive" \
     "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$version/cargo-nextest-$version-$target.tar.gz"
   echo "$sha256  $archive" | shasum -a 256 -c - > /dev/null
-  tar -xzf "$archive" -C ~/.cargo/bin
+  mkdir -p ~/.nextest
+  tar -xzf "$archive" -C ~/.nextest
+  echo "$HOME/.nextest" >> "$GITHUB_PATH"
 }
 
 # cargo compiles a package again when one of its files is newer than the build, and in a new checkout
