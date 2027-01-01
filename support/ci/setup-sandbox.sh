@@ -27,7 +27,8 @@ case "$sandbox_backend" in
     sudo apt-get update
     sudo apt-get install -y --no-install-recommends cpio e2fsprogs iproute2 iptables nftables xfsprogs
     sudo swapoff --all
-    sudo modprobe vhost_vsock
+    # Firecracker emulates vsock itself, so a kernel without this module works too.
+    sudo modprobe vhost_vsock || true
     sudo sysctl -w net.ipv4.ip_forward=1
     release="v${FIRECRACKER_VERSION}-x86_64"
     archive="$artifact_dir/firecracker.tgz"

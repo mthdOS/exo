@@ -1,0 +1,36 @@
+name: Rust
+description: >-
+  Installs the Rust version in RUSTUP_TOOLCHAIN and restores the last build of this job, so that
+  cargo compiles only what changed since.
+inputs:
+  cache:
+    description: Names the build. Jobs that compile with other commands need other names.
+    required: true
+  needs:
+    description: What `.avrea/rust.sh` installs besides Rust, such as `dbus nextest`
+    default: ""
+outputs:
+  save-key:
+    description: >-
+      Where to save the build. Empty when there is nothing worth saving: a pull request reuses what
+      main built, and saves its own only when main has none for this Cargo.lock.
+    value: ${{ (github.event_name != 'pull_request' || steps.build.outputs.cache-matched-key == '') && steps.build.outputs.cache-primary-key || '' }}
+runs:
+  using: composite
+  steps:
+    - id: build
+      uses: avrea-com/cache/restore@d4db4f4d36c12c3aae0b682b715927e181b44226 # v1
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ~/.rustup/toolchains/${{ env.RUSTUP_TOOLCHAIN }}-*
+          exoharness/cloudflare/.local/tools
+          target
+        key: rust-v1-${{ runner.os }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+        restore-keys: |
+          rust-v1-${{ runner.os }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-
+    - shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+      run: .avrea/rust.sh prepare $NEEDS

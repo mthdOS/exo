@@ -597,12 +597,13 @@ async fn local_and_http_live_cancellation_finalizes_and_allows_resume() -> Resul
         Mock,
         matchers::{body_string_contains, method, path},
     };
-    for (provider, mode) in [
+    let cases = [
         ("local", "run"),
         ("remote", "run"),
         ("local", "chat"),
         ("remote", "chat"),
-    ] {
+    ];
+    futures::future::try_join_all(cases.map(|(provider, mode)| async move {
         let f = Fixture::new().await?;
         f.cli(&["provider", "switch", provider]).await?;
         f.cli(&[
@@ -685,8 +686,9 @@ async fn local_and_http_live_cancellation_finalizes_and_allows_resume() -> Resul
                 .await?
                 .contains("Workflow reply.")
         );
-        f.stop().await?;
-    }
+        f.stop().await
+    }))
+    .await?;
     Ok(())
 }
 

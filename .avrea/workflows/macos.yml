@@ -1,0 +1,53 @@
+# The Rust tests of ci.yml, on macOS. Only on main and by hand, because macOS is the most expensive machine.
+name: macos
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: 1.95.0
+
+jobs:
+  rust-tests-mac:
+    runs-on: avrea-macos-27-8-vcpu
+    # A hard limit, as in ci.yml: only a maintainer may raise it.
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: before
+        uses: ./.avrea/actions/skip-if-passed
+        with:
+          files: . :!website :!docs :!.github
+      - if: steps.before.outputs.passed != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - if: steps.before.outputs.passed != 'true'
+        run: npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile
+      - if: steps.before.outputs.passed != 'true'
+        id: rust
+        uses: ./.avrea/actions/rust
+        with:
+          cache: tests
+          needs: nextest
+      - if: steps.before.outputs.passed != 'true'
+        run: cargo nextest run --workspace --all-targets --no-fail-fast
+      - if: steps.before.outputs.passed != 'true'
+        run: cargo nextest run -p exoharness --features firecracker --lib --locked --no-fail-fast
+      - if: steps.before.outputs.passed != 'true'
+        uses: ./.avrea/actions/passed
+        with:
+          key: ${{ steps.before.outputs.key }}
+          rust-key: ${{ steps.rust.outputs.save-key }}

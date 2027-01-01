@@ -1,0 +1,34 @@
+name: Skip if passed
+description: >-
+  Says whether this job already passed with the same files. Give every later step
+  `if: steps.before.outputs.passed != 'true'`, and end the job with `./.avrea/actions/passed`.
+inputs:
+  files:
+    description: The files the job reads, as Git pathspecs. `.avrea` is always included.
+    required: true
+outputs:
+  passed:
+    description: "'true' when the job passed before with the same files"
+    value: ${{ steps.earlier.outputs.cache-hit }}
+  key:
+    description: Names this job with exactly these files
+    value: ${{ steps.files.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - id: files
+      shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+      run: |
+        set -f # The pathspecs are for Git, not for the shell.
+        hash=$(git ls-files --stage -- .avrea $FILES | git hash-object --stdin)
+        echo "key=passed-v1-$GITHUB_JOB-$RUNNER_OS-$hash" >> "$GITHUB_OUTPUT"
+    - id: earlier
+      uses: avrea-com/cache/restore@d4db4f4d36c12c3aae0b682b715927e181b44226 # v1
+      with:
+        path: ~/.passed
+        key: ${{ steps.files.outputs.key }}
+    - if: steps.earlier.outputs.cache-hit == 'true'
+      shell: bash
+      run: echo "The same files passed in $(cat ~/.passed/run)"
