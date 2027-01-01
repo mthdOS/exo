@@ -40,7 +40,7 @@ install_nextest() {
 date_unchanged_files() {
   [[ -f $built_from ]] || return 0
   comm -12 <(git ls-files --stage | sort) <(sort "$built_from") | cut -f 2 | tr '\n' '\0' |
-    xargs -0 touch -t 200001010000
+    xargs -0 -r touch -t 200001010000
   echo "Changed since the saved build:"
   comm -23 <(git ls-files --stage | sort) <(sort "$built_from") | cut -f 2 | head -50
 }
