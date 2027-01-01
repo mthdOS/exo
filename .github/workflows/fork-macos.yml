@@ -1,5 +1,6 @@
 # The Rust tests of fork-ci.yml, on macOS. Only on main and by hand, because GitHub gives the organization
-# only 5 macOS machines at once.
+# only 5 macOS machines at once. The build isn't saved: the repository's 10 GB of cache have room only for
+# the builds of fork-ci.yml, which pull requests wait for.
 name: macos
 
 on:
@@ -48,11 +49,7 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - if: steps.before.outputs.passed != 'true'
-        id: rust
-        uses: ./.github/actions/rust
-        with:
-          cache: tests-${{ matrix.part }}
-          needs: nextest
+        run: .github/ci/rust.sh prepare nextest
       - if: steps.before.outputs.passed != 'true'
         env:
           PACKAGES: ${{ matrix.packages }}
@@ -61,13 +58,6 @@ jobs:
           .github/ci/side-by-side.sh
           "cargo nextest run $PACKAGES --all-targets --no-run"
           "npm install --global --silent pnpm@10.26.2 && pnpm install --frozen-lockfile"
-      - if: steps.before.outputs.passed != 'true' && matrix.part == 'libraries'
-        run: cargo nextest run -p exoharness --features firecracker --lib --locked --no-run
-      # Before the tests, so that an attempt that fails or runs out of time still speeds up the next one.
-      - if: steps.before.outputs.passed != 'true' && steps.rust.outputs.save-key != ''
-        uses: ./.github/actions/save-rust
-        with:
-          key: ${{ steps.rust.outputs.save-key }}
       - if: steps.before.outputs.passed != 'true'
         run: cargo nextest run ${{ matrix.packages }} --all-targets --no-fail-fast
       - if: steps.before.outputs.passed != 'true' && matrix.part == 'libraries'
