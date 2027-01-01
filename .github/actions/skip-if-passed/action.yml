@@ -24,7 +24,7 @@ runs:
       run: |
         set -f # The pathspecs are for Git, not for the shell.
         hash=$(git ls-files --stage -- .github/actions .github/ci .github/workflows/fork-ci.yml $FILES | git hash-object --stdin)
-        echo "key=passed-v1-$GITHUB_JOB-$RUNNER_OS-$hash" >> "$GITHUB_OUTPUT"
+        echo "key=passed-v1-$GITHUB_JOB-$RUNNER_OS-$RUNNER_ARCH-$hash" >> "$GITHUB_OUTPUT"
     - id: earlier
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

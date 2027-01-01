@@ -27,9 +27,9 @@ runs:
           ~/.rustup/toolchains/${{ env.RUSTUP_TOOLCHAIN }}-*
           exoharness/cloudflare/.local/tools
           target
-        key: rust-v1-${{ runner.os }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+        key: rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
         restore-keys: |
-          rust-v1-${{ runner.os }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-
+          rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-
     - shell: bash
       env:
         NEEDS: ${{ inputs.needs }}

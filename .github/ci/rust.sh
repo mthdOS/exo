@@ -15,12 +15,16 @@ install_dbus() {
 
 install_nextest() {
   local version=0.9.155 target sha256 archive
-  case "$(uname -s)" in
-    Linux)
+  case "$(uname -s)-$(uname -m)" in
+    Linux-aarch64)
+      target=aarch64-unknown-linux-gnu
+      sha256=5465383920850ab756b0f60e7fabac597413be404d0dc06eb1019553d8f579e5
+      ;;
+    Linux-x86_64)
       target=x86_64-unknown-linux-gnu
       sha256=57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3
       ;;
-    Darwin)
+    Darwin-*)
       target=universal-apple-darwin
       sha256=af610191a52cf5a939385b49f5bdb2eea2800235a19ec71ea2a0e4e34fe0fec2
       ;;

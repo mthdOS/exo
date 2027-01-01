@@ -81,9 +81,10 @@ jobs:
           rust-key: ${{ steps.rust.outputs.save-key }}
 
   # nextest runs every test in a process of its own. In one shared process, tests that write a
-  # program and start it can fail with "Text file busy".
+  # program and start it can fail with "Text file busy". The free ARM machines compile Rust faster than
+  # the x86 ones.
   rust-tests:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -223,7 +224,15 @@ jobs:
   # The one required check. A skipped job was not needed; anything else that did not pass fails it.
   ci:
     if: always()
-    needs: [validate, rust-lint, rust-tests, firecracker, portable-runtime, cloudflare-worker]
+    needs:
+      [
+        validate,
+        rust-lint,
+        rust-tests,
+        firecracker,
+        portable-runtime,
+        cloudflare-worker,
+      ]
     runs-on: ubuntu-slim
     timeout-minutes: 1
     steps:
