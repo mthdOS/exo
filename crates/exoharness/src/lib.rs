@@ -76,5 +76,10 @@ pub mod runtime_host;
 
 #[doc(hidden)]
 pub fn measured_edit() -> u32 {
-    1
+    return 1;
+}
+
+#[test]
+fn measured_edit_is_two() {
+    assert_eq!(measured_edit(), 2);
 }
