@@ -507,13 +507,25 @@ async fn service_restart_resumes_turn_after_completed_tool_result() -> Result<()
             .any(|message| { matches!(message, Message::Tool { .. }) })
     );
     assert!(serde_json::to_string(&model.requests()[0].messages)?.contains("saved result"));
-    let invalid_events = invalid_thread
-        .get_events(Some(EventQuery {
-            turn_id: Some(invalid_turn_id),
-            ..Default::default()
-        }))
-        .await?
-        .events;
+    let invalid_events = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let events = invalid_thread
+                .get_events(Some(EventQuery {
+                    turn_id: Some(invalid_turn_id),
+                    ..Default::default()
+                }))
+                .await?
+                .events;
+            if events
+                .iter()
+                .any(|event| matches!(event.data, EventData::TurnEnded))
+            {
+                return Ok::<_, anyhow::Error>(events);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await??;
     assert!(
         invalid_events
             .iter()
@@ -524,13 +536,25 @@ async fn service_restart_resumes_turn_after_completed_tool_result() -> Result<()
             .iter()
             .any(|event| matches!(event.data, EventData::TurnEnded))
     );
-    let failed_events = failed_thread
-        .get_events(Some(EventQuery {
-            turn_id: Some(failed_turn_id),
-            ..Default::default()
-        }))
-        .await?
-        .events;
+    let failed_events = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let events = failed_thread
+                .get_events(Some(EventQuery {
+                    turn_id: Some(failed_turn_id),
+                    ..Default::default()
+                }))
+                .await?
+                .events;
+            if events
+                .iter()
+                .any(|event| matches!(event.data, EventData::TurnEnded))
+            {
+                return Ok::<_, anyhow::Error>(events);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await??;
     assert!(
         failed_events
             .iter()
