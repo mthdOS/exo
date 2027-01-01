@@ -88,3 +88,8 @@ pub mod local_net;
 pub mod previews;
 #[cfg(feature = "native")]
 pub use previews::{BrowserPreview, PreviewEndpoint, PreviewUrls, previews_for};
+
+#[doc(hidden)]
+pub fn measured_edit() -> u32 {
+    exoharness::measured_edit() + 1
+}

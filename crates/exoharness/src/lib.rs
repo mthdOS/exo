@@ -73,3 +73,8 @@ pub use storage::{BasicObjectStore, Storage};
 pub mod egress_credentials;
 
 pub mod runtime_host;
+
+#[doc(hidden)]
+pub fn measured_edit() -> u32 {
+    1
+}
